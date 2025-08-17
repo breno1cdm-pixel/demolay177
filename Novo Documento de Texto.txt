@@ -1,0 +1,746 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithCustomToken, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { getFirestore, collection, addDoc, onSnapshot, query, where, doc, updateDoc, deleteDoc, getDocs } from 'firebase/firestore';
+
+// Variaveis globais de configuracao do Firebase, fornecidas pelo ambiente.
+const firebaseConfig = typeof _firebase_config !== 'undefined' ? JSON.parse(_firebase_config) : {};
+const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+// Ícones SVG para substituir bibliotecas externas e garantir que a visualização funcione.
+const IconAdd = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>;
+const IconSearch = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5a6.5 6.5 0 10-6.5 6.5c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>;
+const IconCash = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 18H5V6h4v12zm10 0h-4V6h4v12z"/></svg>;
+const IconSave = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M17 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>;
+const IconTrash = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M16 9v10H8V9h8zM14.5 3h-5l-.5.5V5H22V3.5h-2.5L16 3H8l-2.5.5V5H2v1.5L4 7v13a2 2 0 002 2h12a2 2 0 002-2V7l2-1.5V5H9.5z"/></svg>;
+const IconClose = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>;
+const IconEdit = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>;
+const IconChart = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M16 11h-2V6h2v5zm-4 7h-2V6h2v12zm-4-3H6v-6h2v6zm14 5V4H2v18h20zM6 20v-2h12v2H6z"/></svg>;
+const IconList = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zm0-8h14V7H7v2z"/></svg>;
+const IconSpinner = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>;
+const IconReport = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 15H7V6h10v12zm-8-2h6v-2h-6v2zm-2-4h10v-2H7v2zm0-4h10V8H7v2z"/></svg>;
+const IconCheck = (props) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" {...props}><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>;
+
+// Componente principal da aplicação
+export default function App() {
+  const [db, setDb] = useState(null);
+  const [auth, setAuth] = useState(null);
+  const [userId, setUserId] = useState('');
+  const [isAuthReady, setIsAuthReady] = useState(false);
+  const [members, setMembers] = useState([]);
+  const [dues, setDues] = useState([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberLodgeNumber, setNewMemberLodgeNumber] = useState('');
+  const [selectedMember, setSelectedMember] = useState(null);
+  const [view, setView] = useState('list'); // 'list', 'details', 'add', 'edit', 'stats', 'report'
+  const [showNotification, setShowNotification] = useState(false);
+  const [notificationMessage, setNotificationMessage] = useState('');
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [filterPending, setFilterPending] = useState(false);
+  
+  // Estado para a edicao de membros
+  const [editName, setEditName] = useState('');
+  const [editLodge, setEditLodge] = useState('');
+
+  // Mensalidade fixa
+  const monthlyFee = 15;
+
+  // Efeito para inicializar o Firebase e autenticar o usuario
+  useEffect(() => {
+    try {
+      const app = initializeApp(firebaseConfig);
+      const firestore = getFirestore(app);
+      const firebaseAuth = getAuth(app);
+      
+      setDb(firestore);
+      setAuth(firebaseAuth);
+
+      const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+        if (user) {
+          setUserId(user.uid);
+          setIsAuthReady(true);
+        } else {
+          try {
+            if (initialAuthToken) {
+              await signInWithCustomToken(firebaseAuth, initialAuthToken);
+            } else {
+              await signInAnonymously(firebaseAuth);
+            }
+          } catch (e) {
+            console.error('Authentication Error:', e);
+            showTemporaryNotification('Falha na autenticação. Por favor, tente novamente.', false);
+          }
+        }
+      });
+      return () => unsubscribe();
+    } catch (error) {
+      console.error('Failed to initialize Firebase:', error);
+      showTemporaryNotification('Falha ao inicializar o banco de dados.', false);
+      setLoading(false);
+    }
+  }, []);
+
+  // Efeito para buscar membros e mensalidades do Firestore em tempo real
+  useEffect(() => {
+    if (db && isAuthReady) {
+      const membersRef = collection(db, artifacts/${appId}/public/data/members);
+      const duesRef = collection(db, artifacts/${appId}/public/data/dues);
+
+      const unsubscribeMembers = onSnapshot(membersRef, (snapshot) => {
+        const membersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setMembers(membersData);
+        setLoading(false);
+      }, (error) => {
+        console.error('Error fetching members:', error);
+        showTemporaryNotification('Erro ao carregar a lista de membros.', false);
+        setLoading(false);
+      });
+
+      const unsubscribeDues = onSnapshot(duesRef, (snapshot) => {
+        const duesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setDues(duesData);
+      }, (error) => {
+        console.error('Error fetching dues:', error);
+        showTemporaryNotification('Erro ao carregar os registros de mensalidades.', false);
+      });
+
+      return () => {
+        unsubscribeMembers();
+        unsubscribeDues();
+      };
+    }
+  }, [db, isAuthReady]);
+
+  // Funcao para mostrar uma notificacao temporaria na tela
+  const showTemporaryNotification = (message, isSuccess) => {
+    setNotificationMessage(message);
+    setShowSuccess(isSuccess);
+    setShowNotification(true);
+    setTimeout(() => setShowNotification(false), 3000);
+  };
+
+  // Funcao para adicionar um novo membro ao banco de dados
+  const addMember = async (e) => {
+    e.preventDefault();
+    if (!newMemberName.trim() || !newMemberLodgeNumber.trim()) {
+      showTemporaryNotification('Nome e número da loja não podem estar vazios.', false);
+      return;
+    }
+
+    try {
+      const membersRef = collection(db, artifacts/${appId}/public/data/members);
+      await addDoc(membersRef, {
+        name: newMemberName,
+        lodgeNumber: newMemberLodgeNumber,
+        isExempt: false,
+        createdAt: new Date(),
+        createdBy: userId,
+      });
+      setNewMemberName('');
+      setNewMemberLodgeNumber('');
+      setView('list');
+      showTemporaryNotification('Membro adicionado com sucesso!', true);
+    } catch (e) {
+      console.error('Error adding member:', e);
+      showTemporaryNotification('Erro ao adicionar membro.', false);
+    }
+  };
+
+  // Funcao para registrar um pagamento de mensalidade
+  const recordPayment = async (memberId) => {
+    try {
+      const currentMonth = new Date().getMonth() + 1;
+      const currentYear = new Date().getFullYear();
+      
+      const duesRef = collection(db, artifacts/${appId}/public/data/dues);
+      await addDoc(duesRef, {
+        memberId,
+        month: currentMonth,
+        year: currentYear,
+        paidAt: new Date(),
+        paidBy: userId,
+      });
+      showTemporaryNotification('Pagamento registrado com sucesso!', true);
+    } catch (e) {
+      console.error('Error recording payment:', e);
+      showTemporaryNotification('Erro ao registrar pagamento.', false);
+    }
+  };
+
+  // Funcao para salvar as edicoes de um membro
+  const saveMemberEdits = async () => {
+    if (!selectedMember || (!editName.trim() && !editLodge.trim())) {
+      showTemporaryNotification('Nenhum campo foi alterado ou os campos estão vazios.', false);
+      return;
+    }
+    try {
+      const memberDocRef = doc(db, artifacts/${appId}/public/data/members, selectedMember.id);
+      await updateDoc(memberDocRef, {
+        name: editName.trim() || selectedMember.name,
+        lodgeNumber: editLodge.trim() || selectedMember.lodgeNumber,
+        lastUpdatedBy: userId,
+        updatedAt: new Date(),
+      });
+      setSelectedMember(prev => ({...prev, name: editName, lodgeNumber: editLodge}));
+      setView('details');
+      showTemporaryNotification('Membro atualizado com sucesso!', true);
+    } catch (e) {
+      console.error('Error updating member:', e);
+      showTemporaryNotification('Erro ao atualizar membro.', false);
+    }
+  };
+  
+  // Funcao para alternar o status de isencao de um membro
+  const toggleExemptionStatus = async (memberId, isExempt) => {
+    try {
+      const memberDocRef = doc(db, artifacts/${appId}/public/data/members, memberId);
+      await updateDoc(memberDocRef, { isExempt });
+      showTemporaryNotification(isExempt ? 'Membro isento com sucesso!' : 'Isenção removida com sucesso!', true);
+    } catch (e) {
+      console.error('Erro ao alternar isenção:', e);
+      showTemporaryNotification('Erro ao alternar isenção.', false);
+    }
+  };
+
+  // Funcao para deletar um membro e todos os seus registros de mensalidade
+  const deleteMember = async (memberId) => {
+    try {
+      // Primeiro, deleta os registros de mensalidade do membro
+      const q = query(collection(db, artifacts/${appId}/public/data/dues), where("memberId", "==", memberId));
+      const duesSnapshot = await getDocs(q);
+      const deletePromises = duesSnapshot.docs.map(doc => deleteDoc(doc.ref));
+      await Promise.all(deletePromises);
+
+      // Entao, deleta o membro
+      const memberDocRef = doc(db, artifacts/${appId}/public/data/members, memberId);
+      await deleteDoc(memberDocRef);
+      
+      showTemporaryNotification('Membro e registros excluídos com sucesso!', true);
+      setView('list');
+      setConfirmDelete(null);
+    } catch (e) {
+      console.error('Error deleting member:', e);
+      showTemporaryNotification('Erro ao excluir membro.', false);
+    }
+  };
+
+  // Logica para verificar se um membro pagou ou esta isento para o mes atual
+  const hasPaidCurrentMonth = (memberId) => {
+    const member = members.find(m => m.id === memberId);
+    if (member && member.isExempt) {
+      return true;
+    }
+    const currentMonth = new Date().getMonth() + 1;
+    const currentYear = new Date().getFullYear();
+    return dues.some(
+      (d) => d.memberId === memberId && d.month === currentMonth && d.year === currentYear
+    );
+  };
+  
+  // Funcao para filtrar e ordenar membros com base na pesquisa e filtro de pendencia
+  const filteredMembers = members
+    .filter(member => {
+      const isPending = !hasPaidCurrentMonth(member.id);
+      const matchesSearch = member.name.toLowerCase().includes(searchTerm.toLowerCase());
+      
+      if (filterPending) {
+        return isPending && matchesSearch;
+      }
+      return matchesSearch;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  // Funcao para preparar os dados para o grafico de barras simples (substituicao do recharts)
+  const prepareBarChartData = () => {
+    const data = {};
+    const today = new Date();
+    // Inicializa os ultimos 12 meses com 0 pagamentos
+    for (let i = 0; i < 12; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+        const monthYear = ${d.getMonth() + 1}/${d.getFullYear()};
+        data[monthYear] = { name: monthYear, Pagamentos: 0 };
+    }
+
+    // Conta os pagamentos para cada mes
+    dues.forEach(payment => {
+        // Trata o campo de data, que pode ser um timestamp do Firestore
+        const paidDate = payment.paidAt && typeof payment.paidAt.toDate === 'function' ? payment.paidAt.toDate() : new Date();
+        const monthYear = ${paidDate.getMonth() + 1}/${paidDate.getFullYear()};
+        if (data[monthYear]) {
+            data[monthYear].Pagamentos += 1;
+        }
+    });
+
+    // Converte para um array e ordena cronologicamente
+    return Object.values(data).sort((a, b) => {
+        const [monthA, yearA] = a.name.split('/').map(Number);
+        const [monthB, yearB] = b.name.split('/').map(Number);
+        const dateA = new Date(yearA, monthA - 1);
+        const dateB = new Date(yearB, monthB - 1);
+        return dateA - dateB;
+    });
+  };
+
+  // Funcao para preparar os dados para o grafico de pizza simples (substituicao do recharts)
+  const preparePieChartData = () => {
+    const nonExemptMembers = members.filter(m => !m.isExempt);
+    const paidCount = dues.filter(d => d.month === new Date().getMonth() + 1 && d.year === new Date().getFullYear()).length;
+    const pendingCount = nonExemptMembers.length - paidCount;
+
+    return [
+      { name: 'Pagos', value: paidCount, color: '#34d399' },
+      { name: 'Pendentes', value: pendingCount, color: '#f87171' },
+      { name: 'Isentos', value: members.length - nonExemptMembers.length, color: '#6366f1' },
+    ];
+  };
+
+  const barChartData = prepareBarChartData();
+  const pieChartData = preparePieChartData();
+  const totalPagamentosMes = pieChartData[0].value;
+  const totalMembrosAtivos = members.filter(m => !m.isExempt).length;
+  const totalMembrosIsentos = members.filter(m => m.isExempt).length;
+
+  // Renderiza a tela com base na visualizacao atual
+  const renderView = () => {
+    if (loading) {
+      return (
+        <div className="flex flex-col justify-center items-center h-64 text-gray-500">
+          <IconSpinner className="animate-spin w-10 h-10 text-indigo-500" />
+          <p className="mt-4">Carregando dados...</p>
+        </div>
+      );
+    }
+    
+    switch (view) {
+      case 'add':
+        return (
+          <form onSubmit={addMember} className="space-y-6 p-6 rounded-xl bg-white shadow-md">
+            <h2 className="text-2xl font-bold text-center text-gray-800">Adicionar Novo Membro</h2>
+            <input
+              type="text"
+              value={newMemberName}
+              onChange={(e) => setNewMemberName(e.target.value)}
+              placeholder="Nome Completo do Membro"
+              className="w-full p-4 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+            />
+            <input
+              type="text"
+              value={newMemberLodgeNumber}
+              onChange={(e) => setNewMemberLodgeNumber(e.target.value)}
+              placeholder="Número da Loja"
+              className="w-full p-4 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+            />
+            <div className="flex flex-col sm:flex-row justify-end gap-3 mt-4">
+              <button
+                type="button"
+                onClick={() => setView('list')}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl text-gray-700 bg-gray-200 hover:bg-gray-300 transition-colors shadow-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-700 text-white font-bold flex items-center justify-center gap-2 shadow-lg hover:from-purple-700 hover:to-indigo-800 transition-all"
+              >
+                <IconSave className="w-5 h-5" /> Salvar Membro
+              </button>
+            </div>
+          </form>
+        );
+
+      case 'edit':
+        if (!selectedMember) return null;
+        return (
+          <div className="space-y-6 p-6 rounded-xl bg-white shadow-md">
+            <h2 className="text-2xl font-bold text-center text-gray-800">Editar Membro</h2>
+            <input
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="Novo Nome"
+              className="w-full p-4 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+            />
+            <input
+              type="text"
+              value={editLodge}
+              onChange={(e) => setEditLodge(e.target.value)}
+              placeholder="Novo Número da Loja"
+              className="w-full p-4 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+            />
+            <div className="flex flex-col sm:flex-row justify-end gap-3 mt-4">
+              <button
+                type="button"
+                onClick={() => { setView('details'); }}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl text-gray-700 bg-gray-200 hover:bg-gray-300 transition-colors shadow-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={saveMemberEdits}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-green-600 to-teal-700 text-white font-bold flex items-center justify-center gap-2 shadow-lg hover:from-green-700 hover:to-teal-800 transition-all"
+              >
+                <IconSave className="w-5 h-5" /> Salvar Edições
+              </button>
+            </div>
+          </div>
+        );
+
+      case 'details':
+        if (!selectedMember) return null;
+        // Filtra e ordena os registros de pagamento do membro, convertendo o timestamp do Firebase para um objeto Date
+        const memberDues = dues
+          .filter(d => d.memberId === selectedMember.id)
+          .sort((a, b) => {
+             // Tratamento defensivo para garantir que 'paidAt' existe e e um timestamp
+             const dateA = a.paidAt && typeof a.paidAt.toDate === 'function' ? a.paidAt.toDate() : new Date(0);
+             const dateB = b.paidAt && typeof b.paidAt.toDate === 'function' ? b.paidAt.toDate() : new Date(0);
+             return dateB - dateA;
+          });
+
+        const hasPaid = hasPaidCurrentMonth(selectedMember.id);
+        const isExempt = selectedMember.isExempt;
+        
+        return (
+          <div className="space-y-6 p-6 rounded-xl bg-white shadow-md">
+            <div className="flex justify-between items-center pb-4 border-b border-gray-200">
+              <h2 className="text-2xl font-extrabold text-gray-900">{selectedMember.name}</h2>
+              <button
+                onClick={() => setView('list')}
+                className="p-2 rounded-full text-gray-500 hover:bg-gray-200 transition-colors"
+              >
+                <IconClose className="w-6 h-6" />
+              </button>
+            </div>
+            <p className="text-gray-600">
+              <span className="font-bold text-gray-800">Nº da Loja:</span> {selectedMember.lodgeNumber}
+            </p>
+            <div className="flex items-center gap-4">
+              <h3 className="text-xl font-bold text-gray-800">Status da Mensalidade:</h3>
+              <span className={`px-4 py-2 rounded-full font-bold text-sm text-white ${
+                isExempt ? 'bg-indigo-500' : (hasPaid ? 'bg-green-500' : 'bg-red-500')
+              }`}>
+                {isExempt ? 'Isento' : (hasPaid ? 'Pago' : 'Pendente')}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {!isExempt && !hasPaid && (
+                <button
+                  onClick={() => recordPayment(selectedMember.id)}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-green-600 to-teal-700 text-white font-bold flex items-center justify-center gap-2 shadow-lg hover:from-green-700 hover:to-teal-800 transition-all"
+                >
+                  <IconCash className="w-5 h-5" /> Registrar Pagamento
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setEditName(selectedMember.name);
+                  setEditLodge(selectedMember.lodgeNumber);
+                  setView('edit');
+                }}
+                className="px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-700 text-white font-bold flex items-center justify-center gap-2 shadow-lg hover:from-blue-700 hover:to-cyan-800 transition-all"
+              >
+                <IconEdit className="w-5 h-5" /> Editar
+              </button>
+            </div>
+
+            <div className="pt-4 border-t border-gray-200 mt-6 flex justify-center">
+              <button
+                onClick={() => toggleExemptionStatus(selectedMember.id, !isExempt)}
+                className={`px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg transition-colors ${
+                  isExempt ? 'bg-yellow-500 text-white hover:bg-yellow-600' : 'bg-yellow-400 text-gray-800 hover:bg-yellow-500'
+                }`}
+              >
+                {isExempt ? 'Remover Isenção' : 'Conceder Isenção'}
+              </button>
+            </div>
+
+            <h3 className="text-lg font-semibold mt-6 border-b pb-2 text-gray-800">Histórico de Mensalidades</h3>
+            <ul className="space-y-3 max-h-48 overflow-y-auto">
+              {memberDues.length > 0 ? (
+                memberDues.map((payment) => (
+                  <li key={payment.id} className="p-4 rounded-xl bg-gray-100 flex justify-between items-center shadow-sm">
+                    <span className="font-medium text-gray-700">
+                      {payment.month}/{payment.year}
+                    </span>
+                    <span className="text-sm text-gray-500">
+                      Pago em {payment.paidAt && typeof payment.paidAt.toDate === 'function' ? payment.paidAt.toDate().toLocaleDateString() : 'Data inválida'}
+                    </span>
+                  </li>
+                ))
+              ) : (
+                <p className="text-center text-gray-500 py-4">Nenhum registro de pagamento encontrado.</p>
+              )}
+            </ul>
+
+            <div className="pt-4 border-t border-gray-200 mt-6 flex justify-center">
+              {confirmDelete === selectedMember.id ? (
+                <div className="bg-red-100 text-red-700 p-4 rounded-xl flex flex-col md:flex-row items-center justify-center gap-4 shadow-inner text-center">
+                  <span>Tem certeza que deseja excluir?</span>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => deleteMember(selectedMember.id)}
+                      className="px-4 py-2 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-md font-semibold"
+                    >
+                      Sim, Excluir
+                    </button>
+                    <button
+                      onClick={() => setConfirmDelete(null)}
+                      className="px-4 py-2 rounded-xl bg-gray-300 text-gray-800 hover:bg-gray-400 transition-colors shadow-md font-semibold"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmDelete(selectedMember.id)}
+                  className="px-6 py-3 rounded-xl bg-red-500 text-white font-bold flex items-center justify-center gap-2 shadow-lg hover:bg-red-600 transition-colors"
+                >
+                  <IconTrash className="w-5 h-5" /> Excluir Membro
+                </button>
+              )}
+            </div>
+          </div>
+        );
+
+      case 'stats':
+        return (
+          <div className="p-6 space-y-8 rounded-xl bg-white shadow-md">
+            <h2 className="text-2xl font-bold text-center text-gray-800">Estatísticas Financeiras</h2>
+            
+            {/* Visao Geral */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                <div className="p-4 rounded-xl bg-gray-50 shadow-inner">
+                    <p className="text-sm text-gray-500 font-semibold">Membros Ativos</p>
+                    <p className="text-2xl font-bold text-gray-800">{totalMembrosAtivos}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-gray-50 shadow-inner">
+                    <p className="text-sm text-gray-500 font-semibold">Pagos este Mês</p>
+                    <p className="text-2xl font-bold text-green-600">{totalPagamentosMes}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-gray-50 shadow-inner">
+                    <p className="text-sm text-gray-500 font-semibold">Membros Isentos</p>
+                    <p className="text-2xl font-bold text-indigo-500">{totalMembrosIsentos}</p>
+                </div>
+            </div>
+
+            {/* Grafico de Barras - Versao Simples */}
+            <div className="bg-gray-50 p-6 rounded-xl shadow-inner">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 text-center">Pagamentos nos Últimos 12 Meses</h3>
+              <div className="flex justify-around items-end h-48 space-x-2">
+                {barChartData.map((data, index) => (
+                  <div key={index} className="flex-1 flex flex-col items-center">
+                    <div 
+                      className="bg-indigo-500 w-full rounded-t-lg transition-all duration-500 ease-in-out"
+                      style={{ height: ${(data.Pagamentos / members.length) * 100}%, minHeight: '5px' }}
+                    ></div>
+                    <span className="text-xs font-semibold text-gray-500 mt-2 text-center" style={{transform: 'rotate(-45deg)'}}>{data.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Grafico de Pizza - Versao Simples */}
+            <div className="bg-gray-50 p-6 rounded-xl shadow-inner">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 text-center">Status das Mensalidades do Mês Atual</h3>
+              <div className="flex flex-wrap justify-center gap-6">
+                {pieChartData.map((data, index) => (
+                  <div key={index} className="flex flex-col items-center">
+                    <div 
+                      className={w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-xs ${data.color === '#34d399' ? 'bg-green-500' : data.color === '#f87171' ? 'bg-red-500' : 'bg-indigo-500'}}
+                    >
+                      {((data.value / members.length) * 100).toFixed(0)}%
+                    </div>
+                    <p className="mt-2 text-sm text-gray-700 font-medium">{data.name}</p>
+                    <p className="text-xs text-gray-500">{data.value} {data.name === 'Isentos' ? 'membros' : 'pagamentos'}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+
+      case 'report':
+        const exemptMembers = members.filter(m => m.isExempt).sort((a,b) => a.name.localeCompare(b.name));
+        const nonExemptMembers = members.filter(m => !m.isExempt).sort((a,b) => a.name.localeCompare(b.name));
+        
+        return (
+          <div className="space-y-6 p-6 rounded-xl bg-white shadow-md">
+            <h2 className="text-2xl font-bold text-center text-gray-800">Relatório de Status de Membros</h2>
+            
+            <div className="bg-gray-50 p-6 rounded-xl shadow-inner">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4">Membros com Mensalidades Pendentes</h3>
+              <ul className="space-y-2">
+                {nonExemptMembers.filter(m => !hasPaidCurrentMonth(m.id)).length > 0 ? (
+                  nonExemptMembers.filter(m => !hasPaidCurrentMonth(m.id)).map(member => (
+                    <li key={member.id} className="p-3 bg-red-100 rounded-xl flex justify-between items-center text-red-700">
+                      <span>{member.name}</span>
+                      <span className="text-sm font-semibold">Pendente</span>
+                    </li>
+                  ))
+                ) : (
+                  <p className="text-center text-gray-500">Nenhum membro com mensalidade pendente.</p>
+                )}
+              </ul>
+            </div>
+            
+            <div className="bg-gray-50 p-6 rounded-xl shadow-inner">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4">Membros com Isenção</h3>
+              <ul className="space-y-2">
+                {exemptMembers.length > 0 ? (
+                  exemptMembers.map(member => (
+                    <li key={member.id} className="p-3 bg-indigo-100 rounded-xl flex justify-between items-center text-indigo-700">
+                      <span>{member.name}</span>
+                      <IconCheck className="w-5 h-5 text-indigo-500" />
+                    </li>
+                  ))
+                ) : (
+                  <p className="text-center text-gray-500">Nenhum membro isento.</p>
+                )}
+              </ul>
+            </div>
+          </div>
+        );
+
+      case 'list':
+      default:
+        // Calcula o resumo financeiro para o mes atual
+        const nonExemptMembersCount = members.filter(m => !m.isExempt).length;
+        const paidThisMonthCount = dues.filter(d => d.month === new Date().getMonth() + 1 && d.year === new Date().getFullYear()).length;
+        const totalExpected = nonExemptMembersCount * monthlyFee;
+        const totalPaid = paidThisMonthCount * monthlyFee;
+        
+        return (
+          <div className="space-y-6">
+            <div className="p-6 rounded-xl bg-white shadow-md">
+              <h2 className="text-xl font-bold mb-4 text-gray-800">Resumo Financeiro do Mês</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                <div className="p-4 rounded-xl bg-gray-50 shadow-inner">
+                  <p className="text-sm text-gray-500 font-semibold">Mensalidade</p>
+                  <p className="text-lg font-bold text-indigo-600">R$ {monthlyFee.toFixed(2)}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-gray-50 shadow-inner">
+                  <p className="text-sm text-gray-500 font-semibold">Total Esperado</p>
+                  <p className="text-lg font-bold text-gray-800">R$ {totalExpected.toFixed(2)}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-gray-50 shadow-inner">
+                  <p className="text-sm text-gray-500 font-semibold">Total Recebido</p>
+                  <p className="text-lg font-bold text-green-600">R$ {totalPaid.toFixed(2)}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="relative">
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Pesquisar por um membro..."
+                className="w-full p-4 pl-12 rounded-full border-2 border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all shadow-sm"
+              />
+              <IconSearch className="w-6 h-6 text-gray-400 absolute left-4 top-1/2 transform -translate-y-1/2" />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <label className="flex items-center space-x-2 text-gray-700 font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filterPending}
+                  onChange={(e) => setFilterPending(e.target.checked)}
+                  className="h-5 w-5 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>Mostrar Somente Mensalidades Pendentes</span>
+              </label>
+            </div>
+
+            <ul className="space-y-4">
+              {filteredMembers.length > 0 ? (
+                filteredMembers.map(member => {
+                  const hasPaid = hasPaidCurrentMonth(member.id);
+                  return (
+                    <li
+                      key={member.id}
+                      onClick={() => {
+                        setSelectedMember(member);
+                        setView('details');
+                      }}
+                      className="p-5 bg-white rounded-2xl shadow-lg flex items-center justify-between cursor-pointer hover:shadow-xl transition-shadow transform hover:scale-105"
+                    >
+                      <div className="flex-1">
+                        <h3 className="text-lg font-semibold text-gray-800">{member.name}</h3>
+                        <p className="text-sm text-gray-500">Loja: {member.lodgeNumber}</p>
+                      </div>
+                      <span className={`px-4 py-1 rounded-full text-xs font-bold text-white transition-colors duration-300 ${
+                        member.isExempt ? 'bg-indigo-500' : (hasPaid ? 'bg-green-500' : 'bg-red-500')
+                      }`}>
+                        {member.isExempt ? 'Isento' : (hasPaid ? 'Pago' : 'Pendente')}
+                      </span>
+                    </li>
+                  );
+                })
+              ) : (
+                <p className="text-center text-gray-500 py-8">Nenhum membro encontrado que corresponda aos critérios.</p>
+              )}
+            </ul>
+          </div>
+        );
+    }
+  };
+
+  return (
+    <div className="font-sans antialiased text-gray-900 bg-gray-100 min-h-screen p-4">
+      {/* Notificacao temporaria (Toast) */}
+      {showNotification && (
+        <div className={fixed top-4 left-1/2 transform -translate-x-1/2 z-50 p-4 rounded-xl shadow-xl transition-all duration-300 ${showSuccess ? 'bg-green-500' : 'bg-red-500'} text-white font-semibold text-center}>
+          {notificationMessage}
+        </div>
+      )}
+
+      {/* Cartao de conteudo principal */}
+      <div className="max-w-4xl mx-auto bg-gray-50 rounded-2xl shadow-2xl p-6 md:p-10 my-8 space-y-8 border border-gray-200">
+        {/* Cabecalho */}
+        <header className="text-center pb-4 border-b border-gray-200">
+          <h1 className="text-3xl font-extrabold text-gray-900 mb-2">Gerenciamento de Mensalidades de Membros</h1>
+          <p className="text-sm text-gray-500 break-all">ID do Aplicativo: {appId}</p>
+          <p className="text-sm text-gray-500 break-all">ID do Usuário: {userId}</p>
+        </header>
+
+        {/* Barra de Navegacao */}
+        <nav className="flex flex-wrap justify-center items-center gap-4 p-2 bg-white rounded-full shadow-inner">
+          <button
+            onClick={() => setView('list')}
+            className={flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-full font-semibold transition-all duration-300 ${view === 'list' ? 'bg-indigo-600 text-white shadow-lg' : 'text-gray-600 hover:bg-gray-200'}}
+          >
+            <IconList className="w-5 h-5" /> Lista
+          </button>
+          <button
+            onClick={() => setView('add')}
+            className={flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-full font-semibold transition-all duration-300 ${view === 'add' ? 'bg-indigo-600 text-white shadow-lg' : 'text-gray-600 hover:bg-gray-200'}}
+          >
+            <IconAdd className="w-5 h-5" /> Adicionar
+          </button>
+          <button
+            onClick={() => setView('stats')}
+            className={flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-full font-semibold transition-all duration-300 ${view === 'stats' ? 'bg-indigo-600 text-white shadow-lg' : 'text-gray-600 hover:bg-gray-200'}}
+          >
+            <IconChart className="w-5 h-5" /> Estatísticas
+          </button>
+          <button
+            onClick={() => setView('report')}
+            className={flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-full font-semibold transition-all duration-300 ${view === 'report' ? 'bg-indigo-600 text-white shadow-lg' : 'text-gray-600 hover:bg-gray-200'}}
+          >
+            <IconReport className="w-5 h-5" /> Relatório
+          </button>
+        </nav>
+
+        {/* Visualizacao de conteudo dinamico */}
+        {renderView()}
+      </div>
+    </div>
+  );
+}
